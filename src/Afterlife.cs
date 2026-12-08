@@ -1,4 +1,4 @@
-// AFTERLIFE: NE DOZHDETES. Members only: SFD wraps this file in GameScript.
+// AFTERLIFE. Members only: SFD wraps this file in GameScript.
 // Host extension; ordinary Versus maps only. See README.ru.md before hosting.
 
 private const float AL_RESPAWN_MS = 1400f;
@@ -7,6 +7,8 @@ private const float AL_ROOM_WIDTH = 384f;
 private const float AL_ROOM_HEIGHT = 192f;
 private const int AL_ROOM_COUNT = 8;
 private const string AL_PREFIX = "[AFTERLIFE] ";
+private readonly System.Collections.Generic.HashSet<int> alQuiet = new System.Collections.Generic.HashSet<int>();
+private readonly System.Collections.Generic.HashSet<int> alWelcomed = new System.Collections.Generic.HashSet<int>();
 private readonly System.Collections.Generic.List<AlEntrant> alMain = new System.Collections.Generic.List<AlEntrant>();
 private readonly System.Collections.Generic.List<AlSeat> alSeats = new System.Collections.Generic.List<AlSeat>();
 private readonly System.Collections.Generic.List<IObject> alObjects = new System.Collections.Generic.List<IObject>();
@@ -67,10 +69,11 @@ public void AfterStartup()
 {
     try
     {
+        AlWelcomeAll();
         // Starting a script mid-round must never move a living player's camera.
         if (!Game.IsFirstUpdate)
         {
-            Game.ShowChatMessage(AL_PREFIX + "Loaded. Start a NEW round to activate. /al help");
+            AlAnnounce("Loaded. Start a NEW round to activate. /guide");
             return;
         }
         AlInitialize();
@@ -82,18 +85,18 @@ private void AlInitialize()
 {
     if (Game.GetMapType() != MapType.Versus || !Game.AutoVictoryConditionEnabled)
     {
-        Game.ShowChatMessage(AL_PREFIX + "Inactive: use a normal Versus map without a custom victory script.");
+        AlAnnounce("Inactive: use a normal Versus map without a custom victory script.");
         return;
     }
     if (Game.GetObjectsByName("CameraAreaTrigger").Length != 0)
     {
-        Game.ShowChatMessage(AL_PREFIX + "Inactive: this map has scripted camera areas. Try another Versus map.");
+        AlAnnounce("Inactive: this map has scripted camera areas. Try another Versus map.");
         return;
     }
     CameraMode individual;
     if (!System.Enum.TryParse<CameraMode>("Individual", true, out individual))
     {
-        Game.ShowChatMessage(AL_PREFIX + "Inactive: this API has no Individual camera mode. /al diag");
+        AlAnnounce("Inactive: this API has no Individual camera mode. /al diag");
         return;
     }
     alOldCamera = Game.GetCameraArea();
@@ -112,13 +115,13 @@ private void AlInitialize()
     float bottom = System.Math.Max(alOldCamera.Bottom, Game.GetWorldBottom() + 256f);
     if (left + 4f * (AL_ROOM_WIDTH + 128f) > 16000f || bottom + 2f * (AL_ROOM_HEIGHT + 128f) > 16000f)
     {
-        Game.ShowChatMessage(AL_PREFIX + "Inactive: not enough safe world space for the arena.");
+        AlAnnounce("Inactive: not enough safe world space for the arena.");
         return;
     }
     AlCaptureMain();
     if (alMain.Count < 2)
     {
-        Game.ShowChatMessage(AL_PREFIX + "Inactive: add at least two Versus participants and restart the round.");
+        AlAnnounce("Inactive: add at least two Versus participants and restart the round.");
         return;
     }
     // Mark before mutating so partial startup can always restore the map.
@@ -135,7 +138,7 @@ private void AlInitialize()
     Game.AutoVictoryConditionEnabled = false;
     Game.AutoScoreConditionEnabled = false;
     alEnabled = true;
-    Game.ShowChatMessage(AL_PREFIX + "Ready. Dead? /al joins, /al watch spectates. /al help");
+    AlAnnounce("Ready. After death: /afterlife. Spectate: /watch. Hide tips: /quiet.");
 }
 
 private void AlCaptureMain()
@@ -228,9 +231,11 @@ private void AlWall(Area desired)
 
 private void AlUpdate(float elapsed)
 {
-    if (!alEnabled || alStopped) return;
+    if (alStopped) return;
     try
     {
+        AlWelcomeAll();
+        if (!alEnabled) return;
         if (Game.IsGameOver)
         {
             AlAwardExternalFinish();
@@ -248,7 +253,7 @@ private void AlUpdate(float elapsed)
             {
                 e.Dead = true;
                 if (e.User != null && !e.User.IsRemoved && !e.User.IsBot)
-                    AlTell(e.User, "You are out of the main round. /al to fight; /al watch to spectate.");
+                    AlTell(e.User, "You are out. /afterlife to fight; /watch to spectate; /quiet to hide tips.");
             }
             // Team changes in the main game are respected; arena teams never are.
             else e.Team = e.Original.GetTeam();
@@ -346,7 +351,7 @@ private void AlJoin(IUser user)
     if (!alEnabled || alEnding || Game.IsGameOver || user == null || user.IsRemoved) return;
     AlEntrant e = AlMainForUser(user.UserIdentifier);
     if (e == null || !e.Dead) { AlTell(user, "Only eliminated main-round players can join. Stay alive for now."); return; }
-    if (AlSeatForUser(user.UserIdentifier) != null) { AlTell(user, "Already here. /al watch leaves."); return; }
+    if (AlSeatForUser(user.UserIdentifier) != null) { AlTell(user, "Already here. /watch leaves."); return; }
     AlRoom chosen = null;
     // Pair waiting people first; a lobby bot never displaces a person.
     foreach (AlRoom r in alRooms)
@@ -359,7 +364,7 @@ private void AlJoin(IUser user)
     AlSeat seat = new AlSeat { User = user, Main = e, Profile = user.GetProfile(), Room = chosen, NextSpawn = Game.TotalElapsedGameTime };
     alSeats.Add(seat);
     AlResetRoom(chosen);
-    AlTell(user, "Welcome to Afterlife. /al watch or hold BLOCK + press JUMP to spectate. /al weapon pipe|katana|fists");
+    AlTell(user, "Afterlife: /watch or BLOCK + JUMP to spectate. Weapons: /fists /pipe /katana.");
 }
 
 private void AlUpdateRoom(AlRoom room)
@@ -483,14 +488,30 @@ private void AlInput(IPlayer player, VirtualKeyInfo[] keys)
 
 private void AlMessage(UserMessageCallbackArgs args)
 {
-    if (args == null || args.User == null || !args.IsCommand || (args.Command != "AL" && args.Command != "AFTERLIFE")) return;
+    if (args == null || args.User == null || !args.IsCommand) return;
     try
     {
         IUser user = args.User;
         string command = (args.CommandArguments ?? "").Trim().ToLowerInvariant();
+        switch (args.Command)
+        {
+            case "AL": case "AFTERLIFE": break;
+            case "WATCH": command = "watch"; break;
+            case "GUIDE": command = "help"; break;
+            case "TESTLIFE": command = "test"; break;
+            case "RESUME": command = "resume"; break;
+            case "FISTS": case "PIPE": case "KATANA": command = "weapon " + args.Command.ToLowerInvariant(); break;
+            case "QUIET":
+                bool quiet = !AlIsQuiet(user);
+                if (quiet) alQuiet.Add(user.UserIdentifier); else alQuiet.Remove(user.UserIdentifier);
+                if (Game.SessionStorage != null) Game.SessionStorage.SetItem("quiet_" + user.UserIdentifier, quiet);
+                AlTell(user, quiet ? "Tips off. /quiet turns them on; /guide shows help." : "Tips on.", true);
+                return;
+            default: return;
+        }
         if (command == "help" || command == "?")
         {
-            AlTell(user, "/al join | watch | status | weapon fists/pipe/katana. Host: /al test | resume | bots on/off | diag | off");
+            AlGuide(user, true);
             return;
         }
         if (command == "diag") { AlTell(user, "Map=" + Game.GetMapType() + "; active=" + alEnabled + "; cameras=" + string.Join(",", System.Enum.GetNames(typeof(CameraMode))) + "; error=" + alLastError); return; }
@@ -499,7 +520,7 @@ private void AlMessage(UserMessageCallbackArgs args)
         if (command == "off" || command == "test" || command == "resume" || command.StartsWith("bots "))
         {
             if (!user.IsHost) { AlTell(user, "Host only."); return; }
-            if (command == "off") { AlStop(); Game.ShowChatMessage(AL_PREFIX + "Disabled for this round. /stopscript Afterlife to unload."); return; }
+            if (command == "off") { AlStop(); AlAnnounce("Disabled for this round. /stopscript Afterlife to unload."); return; }
             if (command == "test") { AlBotTest(user); return; }
             if (command == "resume") { AlUnfreeze(); AlTell(user, "Main bots resumed."); return; }
             alBotJoin = command == "bots on";
@@ -524,7 +545,7 @@ private void AlMessage(UserMessageCallbackArgs args)
             return;
         }
         if (command == "" || command == "join") { AlJoin(user); return; }
-        AlTell(user, "Unknown option. /al help");
+        AlTell(user, "Unknown option. /guide");
     }
     catch (System.Exception ex) { AlFail(ex); }
 }
@@ -556,7 +577,7 @@ private void AlBotTest(IUser host)
     if (!mine.Dead && AlAlive(mine.Original)) mine.Original.Kill();
     mine.Dead = true;
     if (AlSeatForUser(host.UserIdentifier) == null) AlJoin(host);
-    AlTell(host, "BOT TEST: main bots paused (gravity/hazards still apply). Fight trainer. /al watch then /al resume to finish normally.");
+    AlTell(host, "BOT TEST: main bots paused (gravity/hazards still apply). Fight trainer. /watch then /resume to finish normally.");
 }
 
 private void AlUnfreeze()
@@ -612,7 +633,38 @@ private System.Collections.Generic.List<AlSeat> AlRoomSeats(AlRoom r)
     foreach (AlSeat s in alSeats) if (s.Room == r && !s.Leaving && !s.User.IsRemoved) result.Add(s);
     return result;
 }
-private void AlTell(IUser user, string text) { if (user != null && !user.IsRemoved) Game.ShowChatMessage(AL_PREFIX + text, new Color(90, 225, 235), user.UserIdentifier); }
+private bool AlIsQuiet(IUser user)
+{
+    if (alQuiet.Contains(user.UserIdentifier)) return true;
+    bool quiet;
+    if (Game.SessionStorage != null && Game.SessionStorage.TryGetItemBool("quiet_" + user.UserIdentifier, out quiet) && quiet)
+    { alQuiet.Add(user.UserIdentifier); return true; }
+    return false;
+}
+private void AlTell(IUser user, string text, bool force = false)
+{
+    if (user != null && !user.IsRemoved && (force || !AlIsQuiet(user)))
+        Game.ShowChatMessage(AL_PREFIX + text, new Color(90, 225, 235), user.UserIdentifier);
+}
+private void AlAnnounce(string text)
+{
+    foreach (IUser user in Game.GetActiveUsers()) if (!user.IsBot) AlTell(user, text);
+}
+private void AlGuide(IUser user, bool force)
+{
+    AlTell(user, "After death: /afterlife joins a duel room built by the script. Solo? A bot trains with you. /watch spectates. /quiet toggles tips. /guide shows help. Host test: /testlife, then /resume.", force);
+}
+private void AlWelcomeAll()
+{
+    foreach (IUser user in Game.GetActiveUsers())
+    {
+        if (user.IsBot || user.IsRemoved || !alWelcomed.Add(user.UserIdentifier)) continue;
+        bool welcomed;
+        if (Game.SessionStorage != null && Game.SessionStorage.TryGetItemBool("welcomed_" + user.UserIdentifier, out welcomed) && welcomed) continue;
+        AlGuide(user, false);
+        if (Game.SessionStorage != null) Game.SessionStorage.SetItem("welcomed_" + user.UserIdentifier, true);
+    }
+}
 
 private void AlRemoveFighters()
 {
@@ -628,7 +680,7 @@ private void AlFail(System.Exception ex)
     alLastError = ex.GetType().Name + ": " + ex.Message;
     try { AlStop(); }
     catch (System.Exception cleanup) { alLastError += "; cleanup: " + cleanup.Message; }
-    Game.ShowChatMessage(AL_PREFIX + "Disabled after error: " + alLastError);
+    AlAnnounce("Disabled after error: " + alLastError);
 }
 
 private void AlStop()
