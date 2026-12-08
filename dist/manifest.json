@@ -1,0 +1,8 @@
+{
+  "name": "sfd-afterlife-ne-dozhdetes",
+  "version": "0.1.0",
+  "target": "SFD 1.6.x, ordinary Versus, separate clients",
+  "source_sha256": "4953a705c75ba9255720a8fa3db8330fccea4e4d075212db96c33bfa3a98db61",
+  "extension_sha256": "dcc7a05e300128214127e8d3b2243c66253290ff5eebbd98c070eb68941eefca",
+  "in_game_verified": false
+}
