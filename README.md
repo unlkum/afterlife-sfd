@@ -1,24 +1,27 @@
-# AFTERLIFE — Не дождётесь
+# afterlife-sfd
 
-Умер? Ты ещё не наигрался.
+Post-death duels and bot practice for Superfighters Deluxe while the main round continues.
 
-Скрипт для Superfighters Deluxe: после смерти `/al` отправляет в отдельную комнату,
-где можно драться с другим погибшим игроком или тренироваться с ботом,
-пока основной Versus-раунд продолжается.
+The script builds small sealed rooms outside the selected Versus map. Dead players opt in;
+a solo player gets a trainer bot, and a second player replaces the bot.
 
-**[Установка, команды и проверка на ботах → README.ru.md](README.ru.md)**
+| Command | Action |
+| --- | --- |
+| `/afterlife` | Enter after death |
+| `/watch` | Return to spectating |
+| `/quiet` | Toggle your script messages |
+| `/guide` | Show help |
+| `/testlife` | Host: enter a controlled bot test |
+| `/resume` | Host: resume main-round bots after the test |
+| `/fists`, `/pipe`, `/katana` | Choose your training weapon |
 
-**Первая тестовая версия v0.1.0.** 23 автоматических теста логики пройдены.
-Физика, сетевые камеры и запуск именно в вашей версии игры ещё требуют проверки.
-Проверка старой API DLL с адаптацией событий не заменяет проверку современной DLL:
-подробности в [VALIDATION.md](VALIDATION.md).
+**[Установка и тест на русском](README.ru.md)**
 
-- Установка в Windows: скачать архив репозитория, распаковать и открыть `INSTALL.cmd`.
-- Готовый скрипт: [`dist/Afterlife.txt`](dist/Afterlife.txt).
-- Исходник: [`src/Afterlife.cs`](src/Afterlife.cs).
-- Первый матч: один человек и три независимых бота, `/startscript Afterlife`, новый раунд, `/al test`.
-- Выход в наблюдение: `/al watch`. Вернуть управление основным ботам: `/al resume`.
+Windows: download the repository ZIP, extract it, run `INSTALL.cmd`.
+Host yourself + three independent bots, type `/startscript Afterlife`, start a **new round**,
+then type `/testlife`. No custom arena map needs downloading.
 
-Для раздельных сцен v0.1 включает встроенную камеру Individual **до начала раунда**.
-Карты с камерой-триггером и нестандартной логикой победы пока не поддерживаются.
-При смертях других игроков скрипт камеры не переключает.
+First test release. Logic tests pass; actual game compilation, physics and two-client camera
+behavior still need an in-game check. See [VALIDATION.md](VALIDATION.md).
+The first version selects Individual camera before the round starts; it does not switch cameras
+when another player dies. Maps with camera triggers and custom victory logic are unsupported.

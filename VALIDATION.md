@@ -3,7 +3,7 @@
 ## Executed
 
 - Compiled the delivered script body with .NET SDK 8.0.428 against an older real SFD API reference.
-- Ran 23 behavior tests against generated abstract API doubles: all passed.
+- Ran 27 behavior tests against generated abstract API doubles: all passed.
 - Tested FFA and team outcomes, chain deaths, double KO, exact-once scoring, joining and leaving,
   gibbed original bodies, disconnects, arena escape, rematches, host-only commands, bot-test resume,
   shutdown, main-map cleanup isolation, repeated joins, external game over, a 16-user match,
