@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>0612;0618</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="SFD.GameScriptInterface"><HintPath>$(SfdApi)</HintPath></Reference>
+    <Compile Include="Harness.cs" />
+    <Compile Include="$(Generated)/Wrapped.cs" />
+    <Compile Include="$(Generated)/FakeAuto.cs" />
+  </ItemGroup>
+</Project>
