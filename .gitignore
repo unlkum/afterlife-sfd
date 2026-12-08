@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/generated/
+**/*.dll
+**/*.pdb
+backups/
+.vs/
+.idea/
+*.user
+*.zip
+__pycache__/
+*.pyc
+.DS_Store
