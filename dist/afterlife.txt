@@ -1,11 +1,11 @@
 /*
-* name: Afterlife
-* author: Afterlife project
+* name: afterlife
+* author: afterlife project
 * description: Dead players duel or train while the real Versus round continues. /guide
 * mapmodes: versus
 */
-// AFTERLIFE, v0.1.0; in-game smoke test required.
-// AFTERLIFE. Members only: SFD wraps this file in GameScript.
+// afterlife, v0.1.1; in-game smoke test required.
+// afterlife. Members only: SFD wraps this file in GameScript.
 // Host extension; ordinary Versus maps only. See README.ru.md before hosting.
 
 private const float AL_RESPAWN_MS = 1400f;
@@ -13,7 +13,17 @@ private const float AL_RESULT_MS = 1800f;
 private const float AL_ROOM_WIDTH = 384f;
 private const float AL_ROOM_HEIGHT = 192f;
 private const int AL_ROOM_COUNT = 8;
-private const string AL_PREFIX = "[AFTERLIFE] ";
+private const string AL_PREFIX = "[afterlife] ";
+private readonly System.Collections.Generic.List<AlCamera> alCameras = new System.Collections.Generic.List<AlCamera>();
+private sealed class AlCamera
+{
+    public IObjectCameraAreaTrigger Trigger;
+    public Vector2 Position;
+    public Point Size;
+    public CameraAreaMode Mode;
+    public IObject Primary;
+    public IObject[] Secondary, Info;
+}
 private readonly System.Collections.Generic.HashSet<int> alQuiet = new System.Collections.Generic.HashSet<int>();
 private readonly System.Collections.Generic.HashSet<int> alWelcomed = new System.Collections.Generic.HashSet<int>();
 private readonly System.Collections.Generic.List<AlEntrant> alMain = new System.Collections.Generic.List<AlEntrant>();
@@ -95,15 +105,10 @@ private void AlInitialize()
         AlAnnounce("Inactive: use a normal Versus map without a custom victory script.");
         return;
     }
-    if (Game.GetObjectsByName("CameraAreaTrigger").Length != 0)
-    {
-        AlAnnounce("Inactive: this map has scripted camera areas. Try another Versus map.");
-        return;
-    }
     CameraMode individual;
     if (!System.Enum.TryParse<CameraMode>("Individual", true, out individual))
     {
-        AlAnnounce("Inactive: this API has no Individual camera mode. /al diag");
+        AlAnnounce("Inactive: this API has no Individual camera mode. /diag");
         return;
     }
     alOldCamera = Game.GetCameraArea();
@@ -138,14 +143,56 @@ private void AlInitialize()
         System.Math.Max(alOldCamera.Top, bottom + 2f * (AL_ROOM_HEIGHT + 128f)),
         alOldCamera.Left, alOldCamera.Bottom,
         left + 4f * (AL_ROOM_WIDTH + 128f));
+    AlExpandMapCameras(expanded);
     Game.SetCameraArea(expanded);
-    // Do this only before FIGHT, never when somebody dies or joins Afterlife.
+    // Do this only before FIGHT, never when somebody dies or joins afterlife.
     Game.SetAllowedCameraModes(individual);
     Game.SetCurrentCameraMode(individual);
     Game.AutoVictoryConditionEnabled = false;
     Game.AutoScoreConditionEnabled = false;
     alEnabled = true;
-    AlAnnounce("Ready. After death: /afterlife. Spectate: /watch. Hide tips: /quiet.");
+    AlAnnounce("ready. /afterlife | /watch | /quiet");
+}
+
+private void AlExpandMapCameras(Area expanded)
+{
+    foreach (IObject obj in Game.GetObjectsByName("CameraAreaTrigger"))
+    {
+        IObjectCameraAreaTrigger trigger = obj as IObjectCameraAreaTrigger;
+        if (trigger == null || trigger.IsRemoved) continue;
+        alCameras.Add(new AlCamera { Trigger = trigger, Position = trigger.GetWorldPosition(),
+            Size = trigger.GetSizeFactor(), Mode = trigger.GetCameraAreaMode(),
+            Primary = trigger.GetCameraPrimaryTarget(), Secondary = trigger.GetCameraSecondaryTargets(),
+            Info = trigger.GetCameraInfoTargets() });
+        Point tile = trigger.GetBaseSize();
+        if (tile.X <= 0 || tile.Y <= 0) throw new System.InvalidOperationException("Invalid map camera size.");
+        Area desired = Area.Union(expanded, trigger.GetAABB());
+        trigger.SetSizeFactor(new Point((int)System.Math.Ceiling(desired.Width / tile.X),
+            (int)System.Math.Ceiling(desired.Height / tile.Y)));
+        Area box = trigger.GetAABB();
+        trigger.SetWorldPosition(trigger.GetWorldPosition() + desired.Center - box.Center);
+        if (!trigger.GetAABB().Contains(expanded)) throw new System.InvalidOperationException("Map camera could not be expanded.");
+        trigger.SetCameraAreaMode(CameraAreaMode.UserPreference);
+        trigger.SetCameraPrimaryTarget(null);
+        trigger.SetCameraSecondaryTargets(new IObject[0]);
+        trigger.SetCameraInfoTargets(new IObject[0]);
+    }
+}
+
+private void AlRestoreMapCameras()
+{
+    foreach (AlCamera saved in alCameras)
+    {
+        IObjectCameraAreaTrigger trigger = saved.Trigger;
+        if (trigger == null || trigger.IsRemoved) continue;
+        trigger.SetSizeFactor(saved.Size);
+        trigger.SetWorldPosition(saved.Position);
+        trigger.SetCameraAreaMode(saved.Mode);
+        trigger.SetCameraPrimaryTarget(saved.Primary);
+        trigger.SetCameraSecondaryTargets(saved.Secondary);
+        trigger.SetCameraInfoTargets(saved.Info);
+    }
+    alCameras.Clear();
 }
 
 private void AlCaptureMain()
@@ -184,8 +231,8 @@ private void AlBuildRooms(float left, float bottom)
             alObjects.Add(label);
             label.SetTextAlignment(TextAlignment.Middle);
             label.SetTextScale(1f);
-            label.SetTextColor(new Color(90, 225, 235));
-            label.SetText("AFTERLIFE // " + (i + 1));
+            label.SetTextColor(new Color(235, 235, 235));
+            label.SetText("afterlife // " + (i + 1));
             r.Label = label;
         }
     }
@@ -260,7 +307,7 @@ private void AlUpdate(float elapsed)
             {
                 e.Dead = true;
                 if (e.User != null && !e.User.IsRemoved && !e.User.IsBot)
-                    AlTell(e.User, "You are out. /afterlife to fight; /watch to spectate; /quiet to hide tips.");
+                    AlTell(e.User, "dead? /afterlife to play. /quiet to hide tips.");
             }
             // Team changes in the main game are respected; arena teams never are.
             else e.Team = e.Original.GetTeam();
@@ -371,7 +418,7 @@ private void AlJoin(IUser user)
     AlSeat seat = new AlSeat { User = user, Main = e, Profile = user.GetProfile(), Room = chosen, NextSpawn = Game.TotalElapsedGameTime };
     alSeats.Add(seat);
     AlResetRoom(chosen);
-    AlTell(user, "Afterlife: /watch or BLOCK + JUMP to spectate. Weapons: /fists /pipe /katana.");
+    AlTell(user, "afterlife: /watch or BLOCK + JUMP to spectate. Weapons: /fists /pipe /katana.");
 }
 
 private void AlUpdateRoom(AlRoom room)
@@ -417,7 +464,7 @@ private void AlResetRoom(AlRoom room)
     else
     {
         room.Tutor = AlCreateFighter(room, true);
-        room.Tutor.SetBotName("AFTERLIFE TRAINER");
+        room.Tutor.SetBotName("afterlife TRAINER");
         room.Tutor.SetProfile(seats[0].Profile);
         AlSetAI(room.Tutor);
     }
@@ -502,9 +549,10 @@ private void AlMessage(UserMessageCallbackArgs args)
         string command = (args.CommandArguments ?? "").Trim().ToLowerInvariant();
         switch (args.Command)
         {
-            case "AL": case "AFTERLIFE": break;
+            case "AL": case "afterlife": break;
             case "WATCH": command = "watch"; break;
             case "GUIDE": command = "help"; break;
+            case "DIAG": command = "diag"; break;
             case "TESTLIFE": command = "test"; break;
             case "RESUME": command = "resume"; break;
             case "FISTS": case "PIPE": case "KATANA": command = "weapon " + args.Command.ToLowerInvariant(); break;
@@ -523,11 +571,11 @@ private void AlMessage(UserMessageCallbackArgs args)
         }
         if (command == "diag") { AlTell(user, "Map=" + Game.GetMapType() + "; active=" + alEnabled + "; cameras=" + string.Join(",", System.Enum.GetNames(typeof(CameraMode))) + "; error=" + alLastError); return; }
         if (command == "status") { AlTell(user, "Main alive=" + AlLivingMain().Count + "; afterlife=" + alSeats.Count + "; active=" + alEnabled + "; end pending=" + (alOutcomeSince >= 0f)); return; }
-        if (!alEnabled) { AlTell(user, "Inactive. Start a NEW normal Versus round. /al diag"); return; }
+        if (!alEnabled) { AlTell(user, "Inactive. Start a NEW normal Versus round. /diag"); return; }
         if (command == "off" || command == "test" || command == "resume" || command.StartsWith("bots "))
         {
             if (!user.IsHost) { AlTell(user, "Host only."); return; }
-            if (command == "off") { AlStop(); AlAnnounce("Disabled for this round. /stopscript Afterlife to unload."); return; }
+            if (command == "off") { AlStop(); AlAnnounce("Disabled for this round. /stopscript afterlife to unload."); return; }
             if (command == "test") { AlBotTest(user); return; }
             if (command == "resume") { AlUnfreeze(); AlTell(user, "Main bots resumed."); return; }
             alBotJoin = command == "bots on";
@@ -615,7 +663,7 @@ private void AlDrawRooms()
     {
         if (room.Label == null || room.Label.IsRemoved) continue;
         System.Collections.Generic.List<AlSeat> seats = AlRoomSeats(room);
-        string text = "AFTERLIFE // " + (room.Index + 1);
+        string text = "afterlife // " + (room.Index + 1);
         if (seats.Count > 0) text += "\n" + seats[0].Wins + " : " + (seats.Count > 1 ? seats[1].Wins.ToString() : "BOT");
         if (seats.Count > 0)
         {
@@ -651,7 +699,7 @@ private bool AlIsQuiet(IUser user)
 private void AlTell(IUser user, string text, bool force = false)
 {
     if (user != null && !user.IsRemoved && (force || !AlIsQuiet(user)))
-        Game.ShowChatMessage(AL_PREFIX + text, new Color(90, 225, 235), user.UserIdentifier);
+        Game.ShowChatMessage(AL_PREFIX + text, new Color(235, 235, 235), user.UserIdentifier);
 }
 private void AlAnnounce(string text)
 {
@@ -659,7 +707,7 @@ private void AlAnnounce(string text)
 }
 private void AlGuide(IUser user, bool force)
 {
-    AlTell(user, "After death: /afterlife joins a duel room built by the script. Solo? A bot trains with you. /watch spectates. /quiet toggles tips. /guide shows help. Host test: /testlife, then /resume.", force);
+    AlTell(user, "/afterlife - play after death. /watch - spectate. /quiet - hide tips.", force);
 }
 private void AlWelcomeAll()
 {
@@ -711,6 +759,7 @@ private void AlStop()
             {
                 try
                 {
+                    AlRestoreMapCameras();
                     Game.SetCameraArea(alOldCamera);
                     Game.SetAllowedCameraModes(alOldModes);
                 }

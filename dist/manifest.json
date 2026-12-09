@@ -1,8 +1,8 @@
 {
   "name": "afterlife-sfd",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "target": "SFD 1.6.x, ordinary Versus, separate clients",
-  "source_sha256": "fab4ba78f4b89b58dd29eb9a40c490f6f88d313d4ca35565a4a54a9e74d6069f",
-  "extension_sha256": "6d6de2d107d7d53400faf882f67f85e36a80cd253251610ae13e7e02af855e4c",
+  "source_sha256": "e83bfebda8a46e078f54d15b6f424aadd1d147778084a64822765c465837a4dc",
+  "extension_sha256": "27e3bde64f86fe23c27adbf20309d1255347290cbfb17e0428ca59fe89b01b71",
   "in_game_verified": false
 }
